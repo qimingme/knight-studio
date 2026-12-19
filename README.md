@@ -57,7 +57,7 @@ flutter build macos --release
 ./tool/release.ps1
 ~~~
 
-脚本推送匹配版本的 vX.Y.Z 标签。Actions 校验标签、测试和打包，全部通过后生成含两个桌面包的发布草稿。脚本等待构建完成，核对提交和桌面包摘要，在本机签署该次构建的 Android APK，上传并核对 APK 和 SHA256SUMS.txt，再公开发布。签名文件和 Windows 用户加密的密码保存在发布机的 %LOCALAPPDATA%/KnightStudio/signing 目录。中断后可用 `./tool/release.ps1 -RunId <运行编号>` 继续成功的标签构建。
+脚本推送匹配版本的 vX.Y.Z 标签。Actions 校验标签、测试和打包，全部通过后将三个平台的构建产物存入发布草稿。脚本等待构建完成，核对提交和文件摘要，在本机签署该次构建的 Android APK，替换草稿中的开发版 APK，核对最终 APK 和 SHA256SUMS.txt 后公开发布。签名文件和 Windows 用户加密的密码保存在发布机的 %LOCALAPPDATA%/KnightStudio/signing 目录。中断后可用 `./tool/release.ps1 -RunId <运行编号>` 继续成功的标签构建。
 
 ## 引擎与资源
 

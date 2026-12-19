@@ -49,7 +49,7 @@ $apk = 'KnightStudio-Android-arm64.apk'
 $sums = Join-Path $stage 'SHA256SUMS.txt'
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 gh release download $tag -R $repo -p SHA256SUMS.txt -D $stage --clobber
-$desktop = Get-Content $sums | Where-Object { $_ -notlike "*  $apk" }
+$desktop = @(Get-Content $sums | Where-Object { $_ -notlike "*  $apk" })
 foreach ($name in 'KnightStudio-Windows-x64.zip', 'KnightStudio-macOS-universal.zip') {
     $asset = $release.assets | Where-Object name -eq $name
     if ($asset.digest -notmatch '^sha256:([a-f0-9]{64})$' -or $desktop -notcontains "$($Matches[1])  $name") {
@@ -58,11 +58,15 @@ foreach ($name in 'KnightStudio-Windows-x64.zip', 'KnightStudio-macOS-universal.
 }
 
 $download = Join-Path $stage "ci-$RunId-$($run.run_attempt)"
-gh run download $RunId -R $repo -n Android -D $download
+$apkAsset = $release.assets | Where-Object name -eq $apk
+if (!$apkAsset) { throw 'Missing APK in draft. Re-run the draft job.' }
+gh release download $tag -R $repo -p $apk -D $download --clobber
+$unsigned = Join-Path $download $apk
+if ($apkAsset.digest -ne "sha256:$((Get-FileHash $unsigned).Hash)") { throw 'APK download mismatch' }
 $signed = Join-Path $stage $apk
 try {
     $env:KNIGHT_STORE_PASS = [Net.NetworkCredential]::new('', $password).Password
-    java -jar $signer sign --ks $store --ks-pass env:KNIGHT_STORE_PASS --v4-signing-enabled false --out $signed "$download/$apk"
+    java -jar $signer sign --ks $store --ks-pass env:KNIGHT_STORE_PASS --v4-signing-enabled false --out $signed $unsigned
 } finally {
     Remove-Item Env:KNIGHT_STORE_PASS -ErrorAction SilentlyContinue
 }
