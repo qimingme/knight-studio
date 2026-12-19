@@ -83,6 +83,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Session get s => widget.session;
+  bool get inGame => page == 0 && s.current != null;
   late final updates = UpdateChecker(s.library, widget.version);
   int page = 0;
   Exercise? focusExercise;
@@ -206,6 +207,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
           final c = Theme.of(context).colorScheme;
           return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 18,
+            ),
+            contentPadding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
             title: const Text('偏好设置'),
             content: SizedBox(
               width: 400,
@@ -356,7 +362,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     );
   }
 
-  Widget nav(int i, bool small) {
+  Widget nav(int i, {double? width}) {
+    final small = width == null;
     final c = Theme.of(context).colorScheme;
     final selected = page == i;
     final color = selected ? c.accent : c.muted;
@@ -380,12 +387,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         child: InkWell(
           onTap: () => go(i),
           child: SizedBox(
-            height: small ? 60 : 70,
-            width: small
-                ? null
-                : MediaQuery.sizeOf(context).width > 1000
-                ? 105
-                : 91,
+            height: small ? 60 : double.infinity,
+            width: width,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -415,10 +418,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     children: elements,
                   )
                 else
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 9,
-                    children: elements,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 9,
+                      children: elements,
+                    ),
                   ),
                 Align(
                   alignment: small
@@ -439,10 +445,23 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     );
   }
 
-  Widget header(ColorScheme c, bool wide) {
-    final width = MediaQuery.sizeOf(context).width;
+  Widget header(
+    ColorScheme c,
+    bool wide,
+    double width, {
+    required bool compact,
+  }) {
+    final tabWidth = width < 830
+        ? 72.0
+        : width > 1000
+        ? 105.0
+        : 91.0;
     return Container(
-      height: wide ? 70 : 54,
+      height: compact
+          ? 50
+          : inGame
+          ? (wide && width >= 830 ? 56 : 50)
+          : (wide ? 70 : 54),
       padding: EdgeInsets.symmetric(
         horizontal: wide
             ? width >= 1080
@@ -460,30 +479,32 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             child: Row(
               children: [
                 CustomPaint(
-                  size: Size.square(wide ? 41 : 34),
+                  size: Size.square(wide && !inGame ? 41 : 34),
                   painter: KnightMark(c.accent),
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'Knight Studio',
-                      style: TextStyle(
-                        fontFamily: 'Cormorant Garamond',
-                        fontVariations: const [FontVariation('wght', 700)],
-                        fontSize: wide ? 29 : 24,
-                        letterSpacing: .3,
-                        color: c.ink,
+                if (!wide || width >= 680) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Knight Studio',
+                        style: TextStyle(
+                          fontFamily: 'Cormorant Garamond',
+                          fontVariations: const [FontVariation('wght', 700)],
+                          fontSize: wide ? 29 : 24,
+                          letterSpacing: .3,
+                          color: c.ink,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
           if (wide)
-            for (int i = 0; i < 4; i++) nav(i, false),
+            for (int i = 0; i < 4; i++) nav(i, width: tabWidth),
           Expanded(
             flex: wide ? 1 : 0,
             child: Row(
@@ -552,7 +573,30 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     listenable: s,
     builder: (ctx, _) {
       final c = Theme.of(ctx).colorScheme;
-      final wide = MediaQuery.sizeOf(context).width >= 830;
+      final size = MediaQuery.sizeOf(ctx);
+      final padding = MediaQuery.paddingOf(ctx);
+      final usableWidth = size.width - padding.horizontal;
+      final usableHeight = size.height - padding.vertical;
+      final phone =
+          usableWidth < 600 || (usableHeight < 540 && usableWidth < 960);
+      final phoneGame = inGame && phone;
+      final searching =
+          phone && page == 2 && MediaQuery.viewInsetsOf(ctx).bottom > 0;
+      final compactHeader =
+          phone && usableWidth >= 520 && usableWidth > usableHeight;
+      final wide = compactHeader || usableWidth >= (inGame ? 600 : 830);
+      final trainingTabs = phone && page == 1 && !wide;
+      final tabs = wide || phoneGame || searching
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.chrome,
+                border: Border(top: BorderSide(color: c.line)),
+              ),
+              child: Row(
+                children: [for (int i = 0; i < 4; i++) Expanded(child: nav(i))],
+              ),
+            );
       final error = s.library.error;
       return PopScope(
         canPop: page == 0 && s.current == null,
@@ -566,10 +610,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           }
         },
         child: Scaffold(
+          resizeToAvoidBottomInset: !phoneGame,
           body: SafeArea(
             child: Column(
               children: [
-                header(c, wide),
+                if (!phoneGame && !trainingTabs && !searching)
+                  header(c, wide, usableWidth, compact: compactHeader),
                 if (error != null)
                   MaterialBanner(
                     content: Text(error),
@@ -581,6 +627,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     ],
                   ),
                 Expanded(
+                  key: const ValueKey('workspace'),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: RadialGradient(
@@ -597,29 +644,26 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     child: switch (page) {
                       0 => Play(
                         s,
+                        phone: phone,
+                        preferences: settings,
+                        toggleTheme: widget.toggleTheme,
+                        navigate: go,
                         savePgn: savePgn,
                         loadPgn: loadPgn,
                         practice: practice,
                       ),
-                      1 => Training(s.library, review, focus: focusExercise),
-                      2 => Archive(s, loadPgn, open),
+                      1 => Training(
+                        s.library,
+                        review,
+                        focus: focusExercise,
+                        phone: phone,
+                      ),
+                      2 => Archive(s, loadPgn, open, searching: searching),
                       _ => Statistics(s, review, practice),
                     },
                   ),
                 ),
-                if (!wide)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: c.chrome,
-                      border: Border(top: BorderSide(color: c.line)),
-                    ),
-                    child: Row(
-                      children: [
-                        for (int i = 0; i < 4; i++)
-                          Expanded(child: nav(i, true)),
-                      ],
-                    ),
-                  ),
+                ?tabs,
               ],
             ),
           ),
@@ -760,43 +804,43 @@ class _ImportDialogState extends State<_ImportDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    scrollable: true,
     title: const Text('导入棋谱或局面'),
     content: SizedBox(
       width: 450,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            action(
-              '打开 PGN 文件',
-              Icons.folder_open_outlined,
-              () => Navigator.pop(context, (game: null, simplified: false)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          action(
+            '打开 PGN 文件',
+            Icons.folder_open_outlined,
+            () => Navigator.pop(context, (game: null, simplified: false)),
+          ),
+          multiChoice(['粘贴 PGN', '从 FEN 练习'], fen ? 1 : 0, (i) {
+            setState(() {
+              fen = i == 1;
+              error = null;
+            });
+          }),
+          TextField(
+            controller: input,
+            minLines: 3,
+            maxLines: 6,
+            decoration: InputDecoration(
+              hintText: fen ? '在这里粘贴 FEN 局面' : '在这里粘贴单局 PGN',
+              errorText: error,
+              errorMaxLines: 3,
             ),
-            multiChoice(['粘贴 PGN', '从 FEN 练习'], fen ? 1 : 0, (i) {
-              setState(() {
-                fen = i == 1;
-                error = null;
-              });
-            }),
-            TextField(
-              controller: input,
-              minLines: 3,
-              maxLines: 6,
-              decoration: InputDecoration(
-                hintText: fen ? '在这里粘贴 FEN 局面' : '在这里粘贴单局 PGN',
-                errorText: error,
-                errorMaxLines: 3,
-              ),
+          ),
+          if (fen)
+            Text(
+              '将由你执轮走方，与${levels[widget.prefs.level]} AI 对练。',
+              style: Theme.of(context).colorScheme.smallStyle,
             ),
-            if (fen)
-              Text(
-                '将由你执轮走方，与${levels[widget.prefs.level]} AI 对练。',
-                style: Theme.of(context).colorScheme.smallStyle,
-              ),
-          ],
-        ),
+        ],
       ),
     ),
     actions: [

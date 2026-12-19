@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,7 +44,14 @@ const _lessons = {
 };
 
 class Training extends StatefulWidget {
-  const Training(this.library, this.openReview, {this.focus, super.key});
+  const Training(
+    this.library,
+    this.openReview, {
+    this.focus,
+    required this.phone,
+    super.key,
+  });
+  final bool phone;
   final Exercise? focus;
   final void Function(Game, int) openReview;
   final Library library;
@@ -186,12 +194,13 @@ class _TrainingState extends State<Training> {
         tabs(),
         widget.openReview,
         widget.focus,
+        widget.phone,
       );
     }
     final names = tactics
         ? positions.map((p) => p.$1).toList()
         : openings.map((o) => o.$1).toList();
-    final compact = MediaQuery.sizeOf(context).width < 830;
+    final compact = widget.phone || MediaQuery.sizeOf(context).width < 830;
     final progress =
         '已完成  ${names.map(progressKey).where(widget.library.solved.contains).length} / ${names.length}';
     Widget choices(ValueChanged<int> select) => LayoutBuilder(
@@ -279,42 +288,136 @@ class _TrainingState extends State<Training> {
       () => setState(() => reset((index + 1) % names.length)),
       primary: true,
     );
+    Widget board(double size) => PlayBoard(
+      size: size,
+      pos: pos,
+      settings: widget.library.settings,
+      side: tactics ? puzzleSide : student,
+      arrow: arrow,
+      last: last,
+      onMove: done || waiting ? null : attempt,
+    );
+    final actions = Row(
+      spacing: compact ? 6 : 10,
+      children: [
+        Expanded(
+          child: action(
+            '重试',
+            Icons.refresh,
+            () => setState(() => reset(index)),
+          ),
+        ),
+        Expanded(
+          child: action(
+            '提示',
+            Icons.lightbulb_outline,
+            done || waiting
+                ? null
+                : () => setState(() {
+                    assisted = true;
+                    arrow = solution;
+                    feedback = '建议走 ${notation(pos, solution)}';
+                  }),
+          ),
+        ),
+        if (compact) Expanded(flex: 1, child: nextButton),
+      ],
+    );
+    final type = tactics
+        ? multiChoice(
+            ['一步将死', '两步将死'],
+            twoMoves ? 1 : 0,
+            (v) => setState(() {
+              twoMoves = v == 1;
+              reset(0);
+            }),
+          )
+        : multiChoice(
+            ['执白', '执黑'],
+            student.index,
+            (v) => setState(() {
+              student = Side.values[v];
+              reset(index);
+            }),
+          );
+    final status = waiting
+        ? '对方应手中…'
+        : done
+        ? '${assisted ? '跟练完成' : '独立完成'} · $name'
+        : tactics
+        ? '${sideName(pos.turn)}走 · ${twoMoves && step == 0 ? '两步将死' : '一步将死'}'
+        : '${sideName(student)} · $name';
+    if (widget.phone) {
+      return _PhoneTraining(
+        board: board,
+        tabs: tabs(),
+        actions: actions,
+        details: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(flex: 3, child: type),
+                Expanded(
+                  flex: 2,
+                  child: TextButton(
+                    onPressed: pick,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.expand_more_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              spacing: 8,
+              children: [
+                Icon(
+                  done ? Icons.check_circle_rounded : Icons.flag_outlined,
+                  size: 19,
+                  color: c.accent,
+                ),
+                Expanded(
+                  child: Text(
+                    feedback.isEmpty ? status : feedback,
+                    style: c.labelStyle,
+                  ),
+                ),
+                Text('${index + 1} / ${names.length}', style: c.smallStyle),
+              ],
+            ),
+            if (done && tactics) Text(_lessons[name]!, style: c.smallStyle),
+            if (!tactics && step > 0)
+              Text(route.take(step).join('   '), style: c.smallStyle),
+          ],
+        ),
+      );
+    }
     return SplitView(
-      board: (size) => PlayBoard(
-        size: size,
-        pos: pos,
-        settings: widget.library.settings,
-        side: tactics ? puzzleSide : student,
-        arrow: arrow,
-        last: last,
-        onMove: done || waiting ? null : attempt,
-      ),
+      board: board,
       panel: pane(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             tabs(),
-            if (tactics) ...[
-              const SizedBox(height: 12),
-              multiChoice(
-                ['一步将死', '两步将死'],
-                twoMoves ? 1 : 0,
-                (v) => setState(() {
-                  twoMoves = v == 1;
-                  reset(0);
-                }),
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              multiChoice(
-                ['执白', '执黑'],
-                student.index,
-                (v) => setState(() {
-                  student = Side.values[v];
-                  reset(index);
-                }),
-              ),
-            ],
+            const SizedBox(height: 12),
+            type,
             SizedBox(height: compact ? 6 : 18),
             if (compact)
               InkWell(
@@ -363,18 +466,7 @@ class _TrainingState extends State<Training> {
                         size: 19,
                         color: c.accent,
                       ),
-                      Expanded(
-                        child: Text(
-                          waiting
-                              ? '对方应手中…'
-                              : done
-                              ? '${assisted ? '跟练完成' : '独立完成'} · $name'
-                              : tactics
-                              ? '${sideName(pos.turn)}走 · ${twoMoves && step == 0 ? '两步将死' : '一步将死'}'
-                              : '${sideName(student)} · $name',
-                          style: c.labelStyle,
-                        ),
-                      ),
+                      Expanded(child: Text(status, style: c.labelStyle)),
                       Text(
                         '${index + 1} / ${names.length}',
                         style: c.smallStyle,
@@ -413,32 +505,7 @@ class _TrainingState extends State<Training> {
                 style: TextStyle(color: arrow == null ? c.gold : c.accent),
               ),
             SizedBox(height: compact ? 10 : 16),
-            Row(
-              spacing: compact ? 6 : 10,
-              children: [
-                Expanded(
-                  child: action(
-                    '重试',
-                    Icons.refresh,
-                    () => setState(() => reset(index)),
-                  ),
-                ),
-                Expanded(
-                  child: action(
-                    '提示',
-                    Icons.lightbulb_outline,
-                    done || waiting
-                        ? null
-                        : () => setState(() {
-                            assisted = true;
-                            arrow = solution;
-                            feedback = '建议走 ${notation(pos, solution)}';
-                          }),
-                  ),
-                ),
-                if (compact) Expanded(flex: 1, child: nextButton),
-              ],
-            ),
+            actions,
             if (!compact) ...[const SizedBox(height: 12), nextButton],
           ],
         ),
@@ -460,8 +527,68 @@ class _TrainingState extends State<Training> {
   }
 }
 
+class _PhoneTraining extends StatelessWidget {
+  const _PhoneTraining({
+    required this.board,
+    required this.tabs,
+    required this.details,
+    required this.actions,
+  });
+  final Widget Function(double) board;
+  final Widget tabs, details, actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final landscape = box.maxWidth >= 500 && box.maxWidth > box.maxHeight;
+      final size = landscape
+          ? min(box.maxHeight - 12, box.maxWidth - 312)
+          : min(box.maxWidth - 8, max(96.0, box.maxHeight - 222));
+      final panel = Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: tabs,
+          ),
+          if (!landscape) board(size),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: details,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+            child: actions,
+          ),
+        ],
+      );
+      if (!landscape) return panel;
+      return Row(
+        children: [
+          const SizedBox(width: 6),
+          board(size),
+          Expanded(child: panel),
+        ],
+      );
+    },
+  );
+}
+
 class _Corrections extends StatefulWidget {
-  const _Corrections(this.library, this.tabs, this.openReview, this.focus);
+  const _Corrections(
+    this.library,
+    this.tabs,
+    this.openReview,
+    this.focus,
+    this.phone,
+  );
+  final bool phone;
   final Exercise? focus;
   final Library library;
   final Widget tabs;
@@ -501,8 +628,25 @@ class _CorrectionsState extends State<_Corrections> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final library = widget.library;
-    final compact = MediaQuery.sizeOf(context).width < 830;
+    final compact = widget.phone || MediaQuery.sizeOf(context).width < 830;
     if (items.isEmpty) {
+      final content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 18,
+        children: [
+          widget.tabs,
+          Icon(Icons.task_alt_rounded, color: c.accent, size: 54),
+          Text('暂无待订正的着法', textAlign: TextAlign.center, style: c.labelStyle),
+          Text('完成对练并分析后，胜率损失达到 10 个百分点的失误会出现在这里。', style: c.smallStyle),
+        ],
+      );
+      if (widget.phone) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: content,
+        );
+      }
       return SplitView(
         board: (size) => PlayBoard(
           pos: Chess.initial,
@@ -511,20 +655,7 @@ class _CorrectionsState extends State<_Corrections> {
           settings: library.settings,
         ),
         panel: pane(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 18,
-            children: [
-              widget.tabs,
-              Icon(Icons.task_alt_rounded, color: c.accent, size: 54),
-              Text(
-                '暂无待订正的着法',
-                textAlign: TextAlign.center,
-                style: c.labelStyle,
-              ),
-              Text('完成对练并分析后，胜率损失达到 10 个百分点的失误会出现在这里。', style: c.smallStyle),
-            ],
-          ),
+          content,
           header: compact
               ? null
               : PanelCover('专项训练', detail: Text('错题本', style: c.smallStyle)),
@@ -553,94 +684,102 @@ class _CorrectionsState extends State<_Corrections> {
       });
     }
 
-    return SplitView(
-      board: (size) => PlayBoard(
-        key: ValueKey(index),
-        pos: solved ? pos.play(answer!) : pos,
-        size: size,
-        settings: library.settings,
-        side: pos.turn,
-        arrow: revealed && !solved ? best : null,
-        last: answer ?? before.move,
-        onMove: solved ? null : attempt,
+    Widget board(double size) => PlayBoard(
+      key: ValueKey(index),
+      pos: solved ? pos.play(answer!) : pos,
+      size: size,
+      settings: library.settings,
+      side: pos.turn,
+      arrow: revealed && !solved ? best : null,
+      last: answer ?? before.move,
+      onMove: solved ? null : attempt,
+    );
+    final actions = Row(
+      spacing: 8,
+      children: [
+        Expanded(child: action('重试', Icons.replay, () => show(index))),
+        Expanded(
+          child: action(
+            '看答案',
+            Icons.lightbulb_outline,
+            solved || revealed
+                ? null
+                : () => setState(() {
+                    revealed = true;
+                    feedback = '';
+                  }),
+          ),
+        ),
+      ],
+    );
+    final navigation = Row(
+      children: [
+        IconButton(
+          tooltip: '上一题',
+          onPressed: index == 0 ? null : () => show(index - 1),
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Text('${index + 1} / ${items.length}', style: c.smallStyle),
+        IconButton(
+          tooltip: '下一题',
+          onPressed: index == items.length - 1 ? null : () => show(index + 1),
+          icon: const Icon(Icons.chevron_right),
+        ),
+        const Spacer(),
+        TextButton(
+          onPressed: () => widget.openReview(g, i),
+          child: const Text('回看原局'),
+        ),
+      ],
+    );
+    final details = <Widget>[
+      if (compact)
+        Text('已订正  $mastered / ${items.length}', style: c.smallStyle),
+      LinearProgressIndicator(
+        value: mastered / items.length,
+        backgroundColor: c.line,
+        borderRadius: BorderRadius.circular(10),
       ),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${dateLabel(g.created)} · ${number(pos)} ${sideName(pos.turn)}走',
+              style: c.labelStyle,
+            ),
+          ),
+          if (g.mastered.contains(i)) Icon(Icons.check_circle, color: c.accent),
+        ],
+      ),
+      Text(
+        '实战走了 ${g.frames[i].san}，损失 ${g.loss(i)!.toStringAsFixed(1)} 个百分点。请在棋盘上找出更好的走法。',
+        style: c.smallStyle,
+      ),
+      if (revealed || solved)
+        Text('引擎首选  ${notation(pos, best)}', style: c.labelStyle),
+      if (feedback.isNotEmpty)
+        Text(feedback, style: TextStyle(color: solved ? c.accent : c.gold)),
+    ];
+    if (widget.phone) {
+      return _PhoneTraining(
+        board: board,
+        tabs: widget.tabs,
+        actions: actions,
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [...details, navigation],
+        ),
+      );
+    }
+    return SplitView(
+      board: board,
       panel: pane(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: compact ? 10 : 16,
-          children: [
-            widget.tabs,
-            if (compact)
-              Text('已订正  $mastered / ${items.length}', style: c.smallStyle),
-            LinearProgressIndicator(
-              value: mastered / items.length,
-              backgroundColor: c.line,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${dateLabel(g.created)} · ${number(pos)} ${sideName(pos.turn)}走',
-                    style: c.labelStyle,
-                  ),
-                ),
-                if (g.mastered.contains(i))
-                  Icon(Icons.check_circle, color: c.accent),
-              ],
-            ),
-            Text(
-              '实战走了 ${g.frames[i].san}，损失 ${g.loss(i)!.toStringAsFixed(1)} 个百分点。请在棋盘上找出更好的走法。',
-              style: c.smallStyle,
-            ),
-            if (revealed || solved)
-              Text('引擎首选  ${notation(pos, best)}', style: c.labelStyle),
-            if (feedback.isNotEmpty)
-              Text(
-                feedback,
-                style: TextStyle(color: solved ? c.accent : c.gold),
-              ),
-            Row(
-              spacing: 8,
-              children: [
-                Expanded(child: action('重试', Icons.replay, () => show(index))),
-                Expanded(
-                  child: action(
-                    '看答案',
-                    Icons.lightbulb_outline,
-                    solved || revealed
-                        ? null
-                        : () => setState(() {
-                            revealed = true;
-                            feedback = '';
-                          }),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: '上一题',
-                  onPressed: index == 0 ? null : () => show(index - 1),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Text('${index + 1} / ${items.length}', style: c.smallStyle),
-                IconButton(
-                  tooltip: '下一题',
-                  onPressed: index == items.length - 1
-                      ? null
-                      : () => show(index + 1),
-                  icon: const Icon(Icons.chevron_right),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => widget.openReview(g, i),
-                  child: const Text('回看原局'),
-                ),
-              ],
-            ),
-          ],
+          children: [widget.tabs, ...details, actions, navigation],
         ),
         padding: compact ? 14 : 22,
         header: compact

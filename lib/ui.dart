@@ -579,9 +579,8 @@ class SplitView extends StatelessWidget {
     required this.board,
     required this.panel,
     this.setup = false,
-    this.withPlayers = false,
   });
-  final bool setup, withPlayers;
+  final bool setup;
   final Widget Function(double) board;
   final Widget panel;
   @override
@@ -604,7 +603,7 @@ class SplitView extends StatelessWidget {
           return Column(
             children: [
               Padding(
-                padding: EdgeInsets.symmetric(vertical: withPlayers ? 0 : 11),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 child: SizedBox(width: size, child: board(size)),
               ),
               Expanded(
@@ -631,10 +630,10 @@ class SplitView extends StatelessWidget {
       }
       final right = min(456.0, max(314.0, c.maxWidth * .37));
       final gap = c.maxWidth >= 1080 ? 42.0 : 24.0;
-      final size = max(
-        148.0,
-        min(760.0, min(c.maxWidth - right - gap - 48, c.maxHeight - 130)),
-      );
+      final maxBoard = setup
+          ? c.maxHeight - 108
+          : min(760.0, c.maxHeight - 130);
+      final size = max(148.0, min(c.maxWidth - right - gap - 48, maxBoard));
       return Center(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -720,13 +719,15 @@ class _PlayBoardState extends State<PlayBoard> {
   @override
   Widget build(BuildContext context) {
     final m = widget.arrow;
-    final touch = MediaQuery.sizeOf(context).width < 830;
-    final outerCoords = widget.settings.coords && widget.size >= 410;
+    final viewport = MediaQuery.sizeOf(context);
+    final phone = viewport.shortestSide < 600;
+    final touch = phone || viewport.width < 830;
+    final wide = !phone && widget.size >= 410;
+    final outerCoords = widget.settings.coords && wide;
     final edge = outerCoords
-        ? (widget.size * .033).clamp(15.0, 21.0)
-        : (widget.size > 350 ? 6.0 : 3.0);
+        ? (widget.size * .028).clamp(13.0, 17.0)
+        : (wide ? 6.0 : 3.0);
     final extent = widget.size - edge * 2;
-    final wide = widget.size > 410;
     final frameRadius = BorderRadius.circular(wide ? 14 : 9);
     return Container(
       width: widget.size,
@@ -804,6 +805,8 @@ class _PlayBoardState extends State<PlayBoard> {
               ),
           ],
           Positioned.fill(
+            // Keep the same controller attached when outer coordinates appear or disappear.
+            key: const ValueKey('board'),
             left: edge,
             top: edge,
             bottom: edge,

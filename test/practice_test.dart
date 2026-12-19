@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:chessground/chessground.dart' show Chessboard;
 import 'package:dartchess/dartchess.dart' hide File;
 import 'package:chess_studio/main.dart';
 import 'package:chess_studio/engine.dart';
@@ -185,6 +186,7 @@ void main() {
       await click(find.text('复盘重点'));
       expect(find.text('我的笔记'), findsOneWidget);
       await click(find.text('关闭'));
+      await click(find.byTooltip('更多操作'));
       await click(find.text('棋谱'));
       await click(find.text('笔记'));
       await click(find.textContaining('注意斜线'));
@@ -341,6 +343,7 @@ void main() {
     await click(find.text('打开复盘'));
     expect(s.game.ply, 2);
     await click(find.byTooltip('收藏棋局'));
+    await click(find.byTooltip('更多操作'));
     await click(find.text('棋谱'));
     await click(find.text('收藏'));
     expect(find.text('导入棋谱'), findsOneWidget);
@@ -478,6 +481,110 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect((await request)?.best, 'e2e4');
   });
+  testWidgets(
+    'Resize a timed game across the coordinate and layout breakpoints',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync();
+      addTearDown(() => dir.deleteSync(recursive: true));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      final s = Session(Library(dir), TestEngine());
+      s.prefs
+        ..ai = false
+        ..assist = true;
+      s.newGame();
+      await tester.pumpWidget(Studio(s, version: '1.0.0'));
+      final board = find.byType(Chessboard);
+      expect(tester.getSize(board).width, greaterThan(660));
+      final clocks = find.textContaining(RegExp(r'^\d+:\d{2}$'));
+      expect(clocks, findsNWidgets(2));
+      expect(
+        tester.getRect(clocks.first).left,
+        greaterThan(tester.getRect(board).right),
+      );
+
+      tester.view.physicalSize = const Size(640, 360);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(board).width, greaterThan(280));
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      await tester.pump();
+      final square = tester.getRect(board);
+      expect(square.width, square.height);
+      expect(square.width, greaterThan(340));
+      expect(tester.getRect(clocks.first).bottom, lessThan(square.top));
+      expect(tester.getRect(clocks.last).top, greaterThan(square.bottom));
+      await tester.tap(find.byTooltip('翻转棋盘'));
+      await tester.pump();
+      expect(tester.widget<Chessboard>(board).orientation, Side.black);
+      await tester.tap(find.byTooltip('提示'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(s.hint?.uci, 'e2e4');
+      expect(find.text('撤销').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('暂停'));
+      await tester.pump();
+      expect(s.paused, isTrue);
+      await tester.tap(find.text('继续'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(s.paused, isFalse);
+      expect(tester.getRect(board), square);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets('Short phone keeps training actions and search results visible', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewInsets);
+    final s = Session(Library(dir), TestEngine());
+    s.library.save(annotatedGame()..title = '对局练习');
+    await tester.pumpWidget(Studio(s, version: '1.0.0'));
+    await tester.pumpAndSettle();
+    expect(find.text('开始对局').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('训练'));
+    await tester.pumpAndSettle();
+    for (final label in ['重试', '提示', '下一题']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('下一题'));
+    await tester.pumpAndSettle();
+    final board = find.byType(PlayBoard);
+    final position = tester.widget<PlayBoard>(board).pos;
+    tester.view.resetPadding();
+    tester.view.physicalSize = const Size(640, 360);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PlayBoard>(board).pos, position);
+    expect(tester.getSize(board).width, greaterThan(285));
+    expect(
+      tester.getRect(find.text('提示')).left,
+      greaterThan(tester.getRect(board).right),
+    );
+    await tester.tap(find.text('棋谱'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 186);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(find.text('对局练习').hitTestable(), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '无匹配');
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到匹配的棋局'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   for (final width in [360, 1200]) {
     testWidgets('Practice and review at $width px', (tester) async {
       final dir = Directory.systemTemp.createTempSync();
@@ -522,6 +629,20 @@ void main() {
       s.togglePreview();
       await tester.pumpAndSettle();
       expect(s.displayed, 1);
+      if (width == 360) {
+        await tester.tap(find.byTooltip('展开复盘'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('上一手 · ←'));
+        await tester.pumpAndSettle();
+        expect(s.cursor, 1);
+        await tester.tap(find.byTooltip('本局着法'));
+        await tester.pumpAndSettle();
+        await click('g4');
+        expect(s.cursor, 3);
+        expect(find.byTooltip('关闭着法'), findsNothing);
+        await tester.tap(find.byTooltip('更多操作'));
+        await tester.pumpAndSettle();
+      }
       await click('训练');
       await click('开局练习');
       await click('执黑');

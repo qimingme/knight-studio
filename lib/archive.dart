@@ -14,7 +14,14 @@ import 'ui.dart';
 Uint8List _encode(PracticeBackup backup) => backup.encode();
 
 class Archive extends StatefulWidget {
-  const Archive(this.s, this.load, this.open, {super.key});
+  const Archive(
+    this.s,
+    this.load,
+    this.open, {
+    required this.searching,
+    super.key,
+  });
+  final bool searching;
   final Session s;
   final VoidCallback load;
   final ValueChanged<Game> open;
@@ -185,7 +192,13 @@ class _ArchiveState extends State<Archive> {
             controller: search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: widget.searching
+                  ? IconButton(
+                      tooltip: '收起键盘',
+                      onPressed: () => FocusScope.of(context).unfocus(),
+                      icon: const Icon(Icons.keyboard_hide_outlined),
+                    )
+                  : const Icon(Icons.search),
               isDense: true,
               hintText: '搜索棋手、开局、着法或笔记',
               suffixIcon: query.isEmpty
@@ -210,131 +223,142 @@ class _ArchiveState extends State<Archive> {
       filter,
       (i) => setState(() => filter = i),
     );
+    final controls = Padding(
+      padding: EdgeInsets.fromLTRB(16, wide ? 32 : 10, 16, wide ? 18 : 10),
+      child: Column(
+        spacing: wide ? 12 : 8,
+        children: [
+          if (!widget.searching)
+            Row(
+              key: const ValueKey('archiveHeading'),
+              children: [
+                if (wide) ...[
+                  Icon(Icons.auto_stories_outlined, color: c.accent, size: 26),
+                  const SizedBox(width: 12),
+                ],
+                Text(
+                  '我的棋谱',
+                  style: c.titleStyle.copyWith(fontSize: wide ? 27 : 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${games.length} 局',
+                    maxLines: 1,
+                    style: c.smallStyle,
+                  ),
+                ),
+                action('导入', Icons.upload_file_outlined, widget.load),
+                PopupMenuButton<bool>(
+                  tooltip: '备份与恢复',
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  onSelected: backup,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: false,
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          Icon(Icons.file_download_outlined),
+                          Text('导出练习备份'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: true,
+                      child: Row(
+                        spacing: 12,
+                        children: [Icon(Icons.restore_rounded), Text('从备份恢复')],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          if (MediaQuery.sizeOf(context).width >= 560)
+            Row(
+              spacing: 24,
+              children: [
+                Expanded(child: filters),
+                Expanded(child: searchField),
+              ],
+            )
+          else ...[
+            searchField,
+            filters,
+          ],
+        ],
+      ),
+    );
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: wide ? 1120 : 800),
         child: Column(
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, wide ? 32 : 18, 16, 18),
-              child: Column(
-                spacing: 12,
-                children: [
-                  Row(
-                    children: [
-                      if (wide) ...[
-                        Icon(
-                          Icons.auto_stories_outlined,
-                          color: c.accent,
-                          size: 26,
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Text(
-                        '我的棋谱',
-                        style: c.titleStyle.copyWith(fontSize: wide ? 27 : 22),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '${games.length} 局',
-                          maxLines: 1,
-                          style: c.smallStyle,
-                        ),
-                      ),
-                      action('导入', Icons.upload_file_outlined, widget.load),
-                      PopupMenuButton<bool>(
-                        tooltip: '备份与恢复',
-                        icon: const Icon(Icons.more_horiz_rounded),
-                        onSelected: backup,
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: false,
-                            child: Row(
-                              spacing: 12,
-                              children: [
-                                Icon(Icons.file_download_outlined),
-                                Text('导出练习备份'),
-                              ],
+            if (wide) controls,
+            Expanded(
+              child: CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  if (!wide) SliverToBoxAdapter(child: controls),
+                  if (games.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 12,
+                          children: [
+                            Icon(
+                              Icons.auto_stories_outlined,
+                              size: 42,
+                              color: c.muted,
                             ),
-                          ),
-                          PopupMenuItem(
-                            value: true,
-                            child: Row(
-                              spacing: 12,
-                              children: [
-                                Icon(Icons.restore_rounded),
-                                Text('从备份恢复'),
-                              ],
+                            Text(
+                              library.games.isEmpty
+                                  ? '第一局棋会自动保存在这里'
+                                  : '没有找到匹配的棋局',
+                              style: c.labelStyle,
                             ),
-                          ),
-                        ],
+                            if (library.games.isNotEmpty)
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  filter = 0;
+                                  search.clear();
+                                }),
+                                child: const Text('显示全部棋局'),
+                              ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                  if (wide)
-                    Row(
-                      spacing: 24,
-                      children: [
-                        Expanded(child: filters),
-                        Expanded(child: searchField),
-                      ],
                     )
-                  else ...[
-                    searchField,
-                    filters,
-                  ],
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                      sliver: SliverList.separated(
+                        itemCount: wide
+                            ? (games.length + 1) ~/ 2
+                            : games.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
+                        itemBuilder: (context, i) => wide
+                            ? Row(
+                                spacing: 14,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: _entry(games[i * 2])),
+                                  Expanded(
+                                    child: i * 2 + 1 < games.length
+                                        ? _entry(games[i * 2 + 1])
+                                        : const SizedBox(),
+                                  ),
+                                ],
+                              )
+                            : _entry(games[i]),
+                      ),
+                    ),
                 ],
               ),
-            ),
-            Expanded(
-              child: games.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 12,
-                        children: [
-                          Icon(
-                            Icons.auto_stories_outlined,
-                            size: 42,
-                            color: c.muted,
-                          ),
-                          Text(
-                            library.games.isEmpty
-                                ? '第一局棋会自动保存在这里'
-                                : '没有找到匹配的棋局',
-                            style: c.labelStyle,
-                          ),
-                          if (library.games.isNotEmpty)
-                            TextButton(
-                              onPressed: () => setState(() {
-                                filter = 0;
-                                search.clear();
-                              }),
-                              child: const Text('显示全部棋局'),
-                            ),
-                        ],
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                      itemCount: wide ? (games.length + 1) ~/ 2 : games.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 14),
-                      itemBuilder: (context, i) => wide
-                          ? Row(
-                              spacing: 14,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: _entry(games[i * 2])),
-                                Expanded(
-                                  child: i * 2 + 1 < games.length
-                                      ? _entry(games[i * 2 + 1])
-                                      : const SizedBox(),
-                                ),
-                              ],
-                            )
-                          : _entry(games[i]),
-                    ),
             ),
           ],
         ),

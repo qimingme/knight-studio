@@ -9,8 +9,10 @@ import 'session.dart';
 import 'ui.dart';
 
 class Moves extends StatefulWidget {
-  const Moves(this.session, {super.key, required this.height});
+  static const rowHeight = 38.0;
+  const Moves(this.session, {super.key, required this.height, this.onSelected});
   final Session session;
+  final VoidCallback? onSelected;
   final double height;
   @override
   State<Moves> createState() => _MovesState();
@@ -18,7 +20,7 @@ class Moves extends StatefulWidget {
 
 class _MovesState extends State<Moves> {
   final scroll = ScrollController();
-  int last = -1;
+  (int, double)? last;
   @override
   void dispose() {
     scroll.dispose();
@@ -30,15 +32,19 @@ class _MovesState extends State<Moves> {
     final c = Theme.of(context).colorScheme;
     final s = widget.session, g = s.game;
     final offset = g.frames.first.pos.turn == Side.white ? 0 : 1;
-    if (s.cursor != last) {
-      last = s.cursor;
+    final target = (s.cursor, widget.height);
+    if (target != last) {
+      last = target;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!scroll.hasClients) return;
-        final y = ((last + offset - 1) ~/ 2) * 38.0;
+        if (!scroll.hasClients || last != target) return;
+        final y = ((target.$1 + offset - 1) ~/ 2) * Moves.rowHeight;
         final top = scroll.offset,
             bottom = top + scroll.position.viewportDimension;
-        if (y < top || y + 38 > bottom) {
-          scroll.jumpTo((y - 38).clamp(0.0, scroll.position.maxScrollExtent));
+        if (y < top || y + Moves.rowHeight > bottom) {
+          final start = y < top
+              ? y
+              : y + Moves.rowHeight - scroll.position.viewportDimension;
+          scroll.jumpTo(start.clamp(0.0, scroll.position.maxScrollExtent));
         }
       });
     }
@@ -56,7 +62,7 @@ class _MovesState extends State<Moves> {
               child: ListView.builder(
                 controller: scroll,
                 primary: false,
-                itemExtent: 38,
+                itemExtent: Moves.rowHeight,
                 itemCount: (g.ply + offset + 1) ~/ 2,
                 itemBuilder: (ctx, row) {
                   final i = row * 2 + 1 - offset;
@@ -100,7 +106,12 @@ class _MovesState extends State<Moves> {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: g.review ? () => s.jump(i) : null,
+        onTap: g.review
+            ? () {
+                s.jump(i);
+                widget.onSelected?.call();
+              }
+            : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
@@ -145,8 +156,55 @@ class _MovesState extends State<Moves> {
   }
 }
 
+Widget reviewNavigation(Session s) {
+  final g = s.game, i = s.cursor;
+  Widget jump(String label, IconData icon, int target) => IconButton(
+    tooltip: label,
+    constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+    padding: const EdgeInsets.all(4),
+    onPressed: target >= 0 && target <= g.ply && target != i
+        ? () => s.jump(target)
+        : null,
+    icon: Icon(icon),
+  );
+  return Builder(
+    builder: (context) {
+      final c = Theme.of(context).colorScheme;
+      return Row(
+        children: [
+          for (final control in [
+            jump('初始局面', Icons.first_page_rounded, 0),
+            jump('上一手 · ←', Icons.chevron_left, i - 1),
+            IconButton.filled(
+              style: IconButton.styleFrom(foregroundColor: c.onPrimary),
+              onPressed: g.ply == 0 ? null : s.togglePlayback,
+              tooltip: s.replaying ? '暂停播放' : '自动播放',
+              icon: Icon(
+                s.replaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                color: g.ply == 0 ? c.muted : c.onPrimary,
+              ),
+            ),
+            jump('下一手 · →', Icons.chevron_right, i + 1),
+            jump('末局面', Icons.last_page_rounded, g.ply),
+            TextButton(
+              onPressed: s.toggleSpeed,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(32, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+              ),
+              child: Text(s.fastReplay ? '2×' : '1×'),
+            ),
+          ])
+            Expanded(child: Center(child: control)),
+        ],
+      );
+    },
+  );
+}
+
 class Review extends StatelessWidget {
-  const Review(this.s, this.practice, {super.key});
+  const Review(this.s, this.practice, {this.mobile = false, super.key});
+  final bool mobile;
   final Session s;
   final ValueChanged<Exercise> practice;
 
@@ -315,15 +373,6 @@ class Review extends StatelessWidget {
       if ((g.loss(n) ?? 0) >= 5) mistakes.add(n);
       if (g.frames[n - 1].hints.isNotEmpty) hints.add(n);
     }
-    Widget jump(String label, IconData icon, int target) => IconButton(
-      tooltip: label,
-      constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
-      padding: const EdgeInsets.all(4),
-      onPressed: target >= 0 && target <= g.ply && target != i
-          ? () => s.jump(target)
-          : null,
-      icon: Icon(icon),
-    );
     Widget next(String label, List<int> indexes) => TextButton(
       onPressed: indexes.isEmpty
           ? null
@@ -364,40 +413,17 @@ class Review extends StatelessWidget {
                 onTapDown: (d) => choose(d.localPosition.dx),
                 onHorizontalDragUpdate: (d) => choose(d.localPosition.dx),
                 child: CustomPaint(
-                  size: Size(constraints.maxWidth, 68),
+                  size: Size(constraints.maxWidth, mobile ? 52 : 68),
                   painter: _Chart(values, i, mistakes, c),
                 ),
               ),
             );
           },
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            jump('初始局面', Icons.first_page_rounded, 0),
-            jump('上一手 · ←', Icons.chevron_left, i - 1),
-            IconButton.filled(
-              style: IconButton.styleFrom(foregroundColor: c.onPrimary),
-              onPressed: g.ply == 0 ? null : s.togglePlayback,
-              tooltip: s.replaying ? '暂停播放' : '自动播放',
-              icon: Icon(
-                s.replaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: g.ply == 0 ? c.muted : c.onPrimary,
-              ),
-            ),
-            jump('下一手 · →', Icons.chevron_right, i + 1),
-            jump('末局面', Icons.last_page_rounded, g.ply),
-            TextButton(
-              onPressed: s.toggleSpeed,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(32, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-              ),
-              child: Text(s.fastReplay ? '2×' : '1×'),
-            ),
-          ],
-        ),
-        Moves(s, height: MediaQuery.sizeOf(context).height >= 770 ? 114 : 76),
+        if (!mobile) ...[
+          reviewNavigation(s),
+          Moves(s, height: MediaQuery.sizeOf(context).height >= 770 ? 114 : 76),
+        ],
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.spaceBetween,
@@ -450,7 +476,9 @@ class Review extends StatelessWidget {
               ),
               if (loss != null)
                 tag(
-                  '${grades[grade(loss)]}  −${loss.toStringAsFixed(1)}',
+                  loss < .05
+                      ? grades[grade(loss)]
+                      : '${grades[grade(loss)]}  −${loss.toStringAsFixed(1)}',
                   color: c.gradesColor[grade(loss)],
                 ),
               if (before.hints.isNotEmpty)
