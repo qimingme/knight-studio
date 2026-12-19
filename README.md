@@ -1,11 +1,15 @@
-# Knight Studio 1.3
+# Knight Studio
+
+[![三平台构建](https://github.com/qimingme/knight-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/qimingme/knight-studio/actions/workflows/build.yml)　[最新版与 SHA-256 校验值](https://github.com/qimingme/knight-studio/releases/latest)
 
 Flutter 3.50.3 国际象棋练习应用，支持 Windows x64、macOS Apple Silicon 和 Intel、Android arm64。离线对练与复盘使用官方 Stockfish 18。
 
 ## 使用
 
-- Windows 打开解压目录里的 chess_studio.exe。引擎、数据目录和动态链接库需要与程序一起保留。
-- Android 使用 arm64 APK 安装。当前版本采用开发签名，供本地安装测试。
+- [Windows x64](https://github.com/qimingme/knight-studio/releases/latest/download/KnightStudio-Windows-x64.zip) 解压完整目录，打开 chess_studio.exe。引擎、数据目录和动态链接库需要与程序一起保留。
+- [macOS 通用版](https://github.com/qimingme/knight-studio/releases/latest/download/KnightStudio-macOS-universal.zip) 支持 Apple Silicon 和 Intel。应用采用本地签名，未经 Apple 公证，首次运行可能需要在系统的「隐私与安全性」中确认打开。
+- [Android arm64](https://github.com/qimingme/knight-studio/releases/latest/download/KnightStudio-Android-arm64.apk) 正式版使用固定发布签名。若此前安装了开发签名版，先在「棋谱 → 更多 → 导出练习备份」保存数据，再卸载旧版、安装正式版并恢复备份。后续正式版可直接覆盖升级。
+- 「偏好设置 → 检查更新」会查询 GitHub 最新正式版，发现新版后点击「查看并下载」可打开发布页。自动检查默认关闭，开启后每 24 小时至多自动查询一次。更新检查只请求版本跳转地址，棋谱保存在本机。用户自行选择下载和安装时间。
 - 在「对弈」选择 AI 难度与颜色，或切换本地双人设置时限和每步加秒。对局面板右上角可导出 PGN 或保存返回。首页的续局卡片显示最近练习的未完棋局。打开存档后，点击「继续对局」才会启动计时或 AI 应手。
 - 点击右上角的太阳或月亮切换主题。点旁边的调节按钮可设置棋盘配色、棋子和坐标。默认配色为月影蓝，也可以选胡桃木、雾霾蓝、鼠尾草和深橡木。大棋盘在边框上显示坐标，小棋盘在格内显示。棋手旁显示吃掉的棋子和领先的子力分，按兵 1、马象 3、车 5、后 9 计算。
 - 新对局面板的「导入棋谱或局面」可以打开单局 PGN 文件、粘贴 PGN 或输入 FEN。FEN 练习由你执当前轮走方，沿用所选 AI 难度。对局或复盘的分享按钮可以复制当前局面 FEN 和主线 PGN。
@@ -42,6 +46,18 @@ flutter build apk --release --target-platform android-arm64 --no-pub
 flutter pub get
 flutter build macos --release
 ~~~
+
+## 自动构建与发布
+
+向 main 推送、提交拉取请求或手动运行 [Build and release](https://github.com/qimingme/knight-studio/actions/workflows/build.yml) 会构建三平台。Windows 还执行格式检查、静态分析和包含真实引擎的 Flutter 测试。Actions 构建产物保留 7 天，Android 构建产物使用开发签名。正式版请使用 Releases。
+
+维护者在 pubspec.yaml 递增版本号和 Android 构建号，提交并推送 main。在已配置发布签名的 Windows 主机上，从干净的 main 运行下列命令。需要 PowerShell 7.3+、已登录的 GitHub CLI、JDK 17 和 Android SDK Build Tools。
+
+~~~powershell
+./tool/release.ps1
+~~~
+
+脚本推送匹配版本的 vX.Y.Z 标签。Actions 校验标签、测试和打包，全部通过后生成含两个桌面包的发布草稿。脚本等待构建完成，核对提交和桌面包摘要，在本机签署该次构建的 Android APK，上传并核对 APK 和 SHA256SUMS.txt，再公开发布。签名文件和 Windows 用户加密的密码保存在发布机的 %LOCALAPPDATA%/KnightStudio/signing 目录。中断后可用 `./tool/release.ps1 -RunId <运行编号>` 继续成功的标签构建。
 
 ## 引擎与资源
 

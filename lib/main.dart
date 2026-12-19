@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'archive.dart';
 import 'engine.dart';
@@ -16,6 +17,7 @@ import 'play.dart';
 import 'session.dart';
 import 'training.dart';
 import 'ui.dart';
+import 'updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,13 +38,15 @@ Future<void> main() async {
         library,
         PracticeEngine(Stockfish(), () => library.settings.cloud),
       ),
+      version: await appVersion(),
     ),
   );
 }
 
 class Studio extends StatefulWidget {
-  const Studio(this.session, {super.key});
+  const Studio(this.session, {required this.version, super.key});
   final Session session;
+  final String version;
   @override
   State<Studio> createState() => _StudioState();
 }
@@ -64,12 +68,13 @@ class _StudioState extends State<Studio> {
     theme: studioTheme(false),
     darkTheme: studioTheme(true),
     themeMode: widget.session.prefs.dark ? ThemeMode.dark : ThemeMode.light,
-    home: Shell(widget.session, toggleTheme),
+    home: Shell(widget.session, toggleTheme, widget.version),
   );
 }
 
 class Shell extends StatefulWidget {
-  const Shell(this.session, this.toggleTheme, {super.key});
+  const Shell(this.session, this.toggleTheme, this.version, {super.key});
+  final String version;
   final VoidCallback toggleTheme;
   final Session session;
   @override
@@ -78,6 +83,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Session get s => widget.session;
+  late final updates = UpdateChecker(s.library, widget.version);
   int page = 0;
   Exercise? focusExercise;
 
@@ -102,11 +108,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    updates.check(automatic: true);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    updates.dispose();
     s.dispose();
     super.dispose();
   }
@@ -317,10 +325,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       onChanged: (v) => edit(() => p.cloud = v),
                     ),
                     const Divider(),
-                    Text(
-                      'Knight Studio  1.3   ·   Stockfish 18',
-                      style: c.labelStyle,
-                    ),
+                    _UpdatePanel(updates),
                     const SizedBox(height: 8),
                     SelectableText(
                       '引擎源码与 GPLv3 许可\nhttps://github.com/official-stockfish/Stockfish/releases/tag/sf_18',
@@ -331,7 +336,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       onPressed: () => showLicensePage(
                         context: context,
                         applicationName: 'Knight Studio',
-                        applicationVersion: '1.3',
+                        applicationVersion: widget.version,
                       ),
                       child: const Text('开源许可'),
                     ),
@@ -524,7 +529,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 IconButton(
                   onPressed: settings,
                   tooltip: '偏好设置',
-                  icon: Icon(Icons.tune_rounded, color: c.muted, size: 22),
+                  icon: ListenableBuilder(
+                    listenable: updates,
+                    builder: (_, child) => Badge(
+                      isLabelVisible: updates.available,
+                      backgroundColor: c.accent,
+                      child: child,
+                    ),
+                    child: Icon(Icons.tune_rounded, color: c.muted, size: 22),
+                  ),
                 ),
               ],
             ),
@@ -611,6 +624,103 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ),
           ),
         ),
+      );
+    },
+  );
+}
+
+class _UpdatePanel extends StatelessWidget {
+  const _UpdatePanel(this.updates);
+  final UpdateChecker updates;
+
+  Future<void> openRelease(BuildContext context) async {
+    final url = Uri.parse('$releasesUrl/tag/v${updates.latest}');
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } on Exception {
+      // Provide a copyable URL on devices without a browser.
+    }
+    if (!context.mounted) return;
+    await Clipboard.setData(ClipboardData(text: url.toString()));
+    if (context.mounted) toast(context, '无法打开浏览器，已复制发布页链接');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates,
+    builder: (context, _) {
+      final c = Theme.of(context).colorScheme;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.paper,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: updates.available ? c.accent : c.line),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 6,
+                children: [
+                  Text(
+                    'Knight Studio  ${updates.current}   ·   Stockfish 18',
+                    style: c.labelStyle,
+                  ),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      updates.message,
+                      style: c.smallStyle.copyWith(
+                        color: updates.failed
+                            ? c.red
+                            : updates.available
+                            ? c.accent
+                            : c.muted,
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (updates.available)
+                        FilledButton.icon(
+                          onPressed: () => openRelease(context),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                          label: const Text('查看并下载'),
+                        ),
+                      TextButton.icon(
+                        onPressed: updates.checking
+                            ? null
+                            : () => updates.check(),
+                        icon: updates.checking
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(updates.failed ? '重新检查' : '检查更新'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('自动检查更新'),
+            subtitle: const Text('启动时每天检查一次 GitHub 正式版。发现新版后在设置图标上提示。'),
+            value: updates.library.autoCheckUpdates,
+            onChanged: updates.setAutomatic,
+          ),
+        ],
       );
     },
   );

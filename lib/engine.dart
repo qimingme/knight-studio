@@ -218,7 +218,7 @@ class PracticeEngine implements Engine {
     if (online() &&
         (task == Task.live || task == Task.hint) &&
         DateTime.now().isAfter(_retry)) {
-      final client = HttpClient()..userAgent = 'KnightStudio/1.2';
+      final client = HttpClient()..userAgent = 'KnightStudio';
       _client = client;
       try {
         final score = await _cloud(

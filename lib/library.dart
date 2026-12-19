@@ -45,6 +45,9 @@ class Library {
   final Directory directory;
   final List<Game> games = [];
   Settings settings = Settings();
+  bool autoCheckUpdates = false;
+  DateTime? lastUpdateCheck;
+  String? lastRelease;
   final solved = <String>{};
   String? error;
   Game? get recentGame {
@@ -77,6 +80,13 @@ class Library {
         final json = jsonDecode(await file.readAsString());
         if (file.path.endsWith('settings.json')) {
           lib.settings = Settings.fromJson(json['preferences']);
+          lib.autoCheckUpdates = json['autoCheckUpdates'] == true;
+          if (json['lastRelease'] is String) {
+            lib.lastRelease = json['lastRelease'];
+          }
+          lib.lastUpdateCheck = DateTime.tryParse(
+            json['lastUpdateCheck']?.toString() ?? '',
+          );
           lib.solved.addAll(List<String>.from(json['solved']));
         } else {
           lib.games.add(Game.fromJson(json));
@@ -115,10 +125,7 @@ class Library {
       }
       if (incoming.solved.isNotEmpty) {
         final combined = solved.union(incoming.solved);
-        if (!_save('settings', {
-          'preferences': settings,
-          'solved': combined.toList(),
-        })) {
+        if (!_savePreferences(combined)) {
           throw const FileSystemException('训练进度保存失败');
         }
         solved.addAll(combined);
@@ -128,8 +135,15 @@ class Library {
     }
   }
 
-  void savePreferences() =>
-      _save('settings', {'preferences': settings, 'solved': solved.toList()});
+  bool _savePreferences(Set<String> progress) => _save('settings', {
+    'preferences': settings,
+    'solved': progress.toList(),
+    'autoCheckUpdates': autoCheckUpdates,
+    'lastRelease': lastRelease,
+    'lastUpdateCheck': lastUpdateCheck?.toUtc().toIso8601String(),
+  });
+
+  void savePreferences() => _savePreferences(solved);
   void save(Game g) {
     if (!games.contains(g)) games.insert(0, g);
     _save(g.id, g);

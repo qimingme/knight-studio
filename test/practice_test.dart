@@ -162,7 +162,7 @@ void main() {
       final game = annotatedGame();
       s.open(game);
       s.jump(1);
-      await tester.pumpWidget(Studio(s));
+      await tester.pumpWidget(Studio(s, version: '1.0.0'));
       await tester.pumpAndSettle();
       Future<void> click(Finder finder) async {
         await tester.ensureVisible(finder.first);
@@ -272,7 +272,7 @@ void main() {
     final s = Session(Library(dir), TestEngine());
     final game = annotatedGame();
     s.open(game);
-    await tester.pumpWidget(Studio(s));
+    await tester.pumpWidget(Studio(s, version: '1.0.0'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pump();
@@ -321,7 +321,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final s = Session(Library(dir), TestEngine());
-    await tester.pumpWidget(Studio(s));
+    await tester.pumpWidget(Studio(s, version: '1.0.0'));
     await tester.pumpAndSettle();
     Future<void> click(Finder target) async {
       await tester.ensureVisible(target.first);
@@ -332,6 +332,10 @@ void main() {
 
     await click(find.byTooltip('切换浅色'));
     expect(s.prefs.dark, false);
+    await click(find.byTooltip('偏好设置'));
+    expect(find.text('检查更新'), findsOneWidget);
+    expect(s.library.autoCheckUpdates, isFalse);
+    await click(find.text('完成'));
     await click(find.byTooltip('导入 PGN 或 FEN'));
     await tester.enterText(find.byType(TextField), '1. e4 e5 *');
     await click(find.text('打开复盘'));
@@ -483,7 +487,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final s = Session(Library(dir), TestEngine());
-      await tester.pumpWidget(Studio(s));
+      await tester.pumpWidget(Studio(s, version: '1.0.0'));
       await tester.pumpAndSettle();
       Future<void> click(String label) async {
         final finder = find.text(label);
