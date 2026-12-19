@@ -27,7 +27,7 @@ Flutter 3.50.3 国际象棋练习应用，支持 Windows x64、macOS Apple Silic
 
 ## 从源码构建
 
-在 Windows 上使用 Flutter 3.50.3、Visual Studio C++ 桌面工具、JDK 17、Android SDK 36 和 NDK 28.2.13676358。首次构建先在项目根目录运行以下命令，脚本会下载校验 Stockfish 官方发布文件。
+在 Windows 上使用 Flutter 3.50.3、Visual Studio C++ 桌面工具、JDK 21、Android SDK 36 和 NDK 28.2.13676358。Android Lint 需要 JDK 21，应用的 Java 和 Kotlin 字节码目标为 17。首次构建先在项目根目录运行以下命令，脚本会下载校验 Stockfish 官方发布文件。
 
 ~~~powershell
 .\tool\stockfish.ps1
@@ -51,7 +51,7 @@ flutter build macos --release
 
 向 main 推送、提交拉取请求或手动运行 [Build and release](https://github.com/qimingme/knight-studio/actions/workflows/build.yml) 会构建三平台。Windows 还执行格式检查、静态分析和包含真实引擎的 Flutter 测试。Actions 构建产物保留 7 天，Android 构建产物使用开发签名。正式版请使用 Releases。
 
-维护者在 pubspec.yaml 递增版本号和 Android 构建号，提交并推送 main。在已配置发布签名的 Windows 主机上，从干净的 main 运行下列命令。需要 PowerShell 7.3+、已登录的 GitHub CLI、JDK 17 和 Android SDK Build Tools。
+维护者在 pubspec.yaml 递增版本号和 Android 构建号，提交并推送 main。在已配置发布签名的 Windows 主机上，从干净的 main 运行下列命令。需要 PowerShell 7.3+、已登录的 GitHub CLI、JDK 21 和 Android SDK Build Tools。
 
 ~~~powershell
 ./tool/release.ps1

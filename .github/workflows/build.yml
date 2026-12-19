@@ -46,7 +46,7 @@ jobs:
         if: matrix.platform == 'Android'
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: '3.50.3'
@@ -109,7 +109,6 @@ jobs:
         with:
           merge-multiple: true
           path: dist
-          pattern: '{Windows,macOS}'
       - name: Prepare draft for local Android signing
         working-directory: dist
         env:
