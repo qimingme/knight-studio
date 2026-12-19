@@ -1,0 +1,30 @@
+name: chess_studio
+description: Offline chess practice and analysis with Stockfish.
+publish_to: none
+version: 1.3.0+4
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  dartchess: ^0.15.0
+  chessground: ^11.1.2
+  file_picker: ^13.6.3
+  path_provider: ^2.1.5
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/Stockfish-GPL.txt
+    - assets/knight.png
+    - assets/CormorantGaramond-OFL.txt
+  fonts:
+    - family: Cormorant Garamond
+      fonts:
+        - asset: assets/CormorantGaramond.ttf
